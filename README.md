@@ -11,35 +11,25 @@
 </div>
 <!-- badges.specs.end -->
 
-Magento 2 module to sync the guest cart between the GraphQL session and the Knockout session.
+Magento 2 module to share the guest cart of the regular frontend (Luma or Hyvä) with GraphQL.
 
 ## Summary
-- The GraphQL cart token (aka `masked_id`) is added to the CustomerDatas section `cart` of the Knockout frontend (`customerData.get('cart')`) which is automatically synced by Knockout to local storage;
-- Within local storage, you can fetch the GraphQL token again from `mage-cache-storage.cart.masked_id`, for instance if you are switching from a regular Knockout frontend to a React-based checkout;
+- The GraphQL cart token (aka `masked_id`) of a guest cart is added to the CustomerData section `cart` (`customerData.get('cart')` in Luma, the `private-content-loaded` event in Hyvä), which is automatically synced to local storage;
+- Within local storage, you can fetch the GraphQL token again from `mage-cache-storage.cart.masked_id`, for instance if you are switching from a regular frontend to a React-based checkout;
+- This works in one direction only: a cart that is created through GraphQL (`createGuestCart` or `createEmptyCart`) is not attached to the session of the regular frontend;
 
 ## Kudos
 Thanks to Willem Wigman for coming up with the idea for putting the cart token in the section data.
 
 ## Proof-of-Concept for cart
-Use a GraphQL client within React to generate a cart token:
-
-```graphql
-mutation {
-  createEmptyCart
-}
-```
-
-The result might be something like the following:
+Add a product to the cart in the regular frontend as a guest. Next, inspect the local storage entry `mage-cache-storage.cart.masked_id` (if it is missing, wipe out local storage or modify the cart, so that the section data is reloaded). The result might be something like the following:
 
 ```json
 vGS4ZLj6LkFVrH5CkAPEapLhgfbsoQKF
 ```
 
-You should now be able to navigate to the Knockout frontend. After making a modification to the cart (adding a new item, changing the quantity or just wiping out local storage), you can then inspect the local storage entry `mage-cache-storage.cart.masked_id`: It should hold the same token as mentioned above.
-
-If you add a product to the cart in the Knockout frontend, the same product should be there in the GraphQL session as well:
+Use this token as `cartId` within a GraphQL client (for instance within React). The product added in the frontend should be there in the GraphQL cart as well:
 ```graphql
-
 query cart($cartId: String!) {
   cart(cart_id: $cartId){
     id
@@ -52,14 +42,11 @@ query cart($cartId: String!) {
 }
 ```
 
-Now, add a product to the cart (in this case with a product SKU `24-MB04`:
+Now, add a product to the cart through GraphQL (in this case with a product SKU `24-MB04`):
 
 ```graphql
 mutation addToCart($cartId: String!) {
-  addSimpleProductsToCart(input: {
-    cart_id: $cartId, 
-    cart_items: [{data: {quantity: 1, sku: "24-MB04"}}]
-  }) {
+  addProductsToCart(cartId: $cartId, cartItems: [{quantity: 1, sku: "24-MB04"}]) {
     cart {
       id
       total_quantity
@@ -76,11 +63,17 @@ mutation addToCart($cartId: String!) {
         }
       }
     }
+    user_errors {
+      code
+      message
+    }
   }
 }
 ```
 
-Next, head over to the Knockout frontend, wipe out local storage `mage-cache-storage.cart` (or do this in Knockout via `customerData.clear()`) and inspect the cart again.
+Next, head over to the regular frontend, wipe out local storage `mage-cache-storage.cart` (or do this in Luma via `customerData.reload(['cart'], true)`) and inspect the cart again: It should contain both products.
+
+Note that a token from `createGuestCart` (or `createEmptyCart`) creates a new, separate cart that the regular frontend does not know about. Always start with the token from `mage-cache-storage.cart.masked_id` instead.
 
 ## Security
 - The `masked_id` is only added for guest carts. For a guest cart, the masked ID is the only credential that GraphQL needs to read and modify that cart (email, addresses, placing the order). Because it is stored in local storage, any XSS or compromised third-party script on your site can read it. Keep a strict Content Security Policy and be careful with third-party scripts.
