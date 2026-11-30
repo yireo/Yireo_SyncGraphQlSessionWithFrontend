@@ -64,12 +64,15 @@ export async function loginCustomer(page: Page, theme: string) {
 
 export async function loginCustomerWithForm(page: Page, rememberMe: boolean = false) {
     await page.goto('/customer/account/login/');
+    await page.waitForLoadState('networkidle').catch(() => undefined);
     const form = page.locator('form:has(input[name="login[username]"])');
     await form.locator('input[name="login[username]"]').fill(CUSTOMER.email);
     await form.locator('input[name="login[password]"]').fill(CUSTOMER.password);
 
     const rememberMeCheckbox = form.locator('input[name="persistent_remember_me"]');
     if (rememberMe) {
+        test.skip(await rememberMeCheckbox.count() === 0, 'The login form of this theme has no "Remember Me" checkbox');
+
         await rememberMeCheckbox.check();
     } else if (await rememberMeCheckbox.count() > 0) {
         await rememberMeCheckbox.uncheck();
