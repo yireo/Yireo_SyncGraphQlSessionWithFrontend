@@ -10,12 +10,15 @@ use Magento\Customer\CustomerData\SectionPoolInterface;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Area;
 use Magento\Framework\Interception\PluginList\PluginList;
+use Magento\Framework\ObjectManagerInterface;
 use Magento\Quote\Model\MaskedQuoteIdToQuoteIdInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\QuoteIdMask;
 use Magento\Quote\Model\QuoteIdMaskFactory;
 use Magento\Quote\Model\QuoteIdToMaskedQuoteIdInterface;
+use Magento\Quote\Model\ResourceModel\Quote as QuoteResource;
 use Magento\Quote\Model\ResourceModel\Quote\Collection as QuoteCollection;
+use Magento\Quote\Model\ResourceModel\Quote\QuoteIdMask as QuoteIdMaskResource;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
 use Magento\TestFramework\Helper\Bootstrap;
@@ -27,7 +30,7 @@ use Yireo\SyncGraphQlSessionWithFrontend\Plugin\AddCartTokenToCartSection;
 #[AppIsolation(true)]
 class AddCartTokenToCartSectionTest extends TestCase
 {
-    private ObjectManager $objectManager;
+    private ObjectManagerInterface $objectManager;
 
     protected function setUp(): void
     {
@@ -85,7 +88,7 @@ class AddCartTokenToCartSectionTest extends TestCase
     public function testGuestQuoteWithoutMaskGetsNewMaskedId(): void
     {
         $quote = $this->getGuestQuote();
-        $this->getQuoteIdMask((int)$quote->getId())->delete();
+        $this->objectManager->get(QuoteIdMaskResource::class)->delete($this->getQuoteIdMask((int)$quote->getId()));
         $this->assertSame('', $this->objectManager->get(QuoteIdToMaskedQuoteIdInterface::class)
             ->execute((int)$quote->getId()));
 
@@ -133,7 +136,8 @@ class AddCartTokenToCartSectionTest extends TestCase
     public function testInactiveGuestQuoteGetsNoMaskedId(): void
     {
         $quote = $this->getGuestQuote();
-        $quote->setIsActive(false)->save();
+        $quote->setIsActive(false);
+        $this->objectManager->get(QuoteResource::class)->save($quote);
         $this->assertNotEmpty($this->getQuoteIdMask((int)$quote->getId())->getMaskedId());
 
         $this->getCheckoutSession()->setQuoteId($quote->getId());
@@ -172,7 +176,9 @@ class AddCartTokenToCartSectionTest extends TestCase
      */
     private function getCartSectionData(): array
     {
-        $this->objectManager->removeSharedInstance(CartSection::class);
+        $testObjectManager = Bootstrap::getObjectManager();
+        $this->assertInstanceOf(ObjectManager::class, $testObjectManager);
+        $testObjectManager->removeSharedInstance(CartSection::class);
         $sectionsData = $this->objectManager->get(SectionPoolInterface::class)->getSectionsData(['cart']);
         $this->assertArrayHasKey('cart', $sectionsData);
 
@@ -193,13 +199,17 @@ class AddCartTokenToCartSectionTest extends TestCase
     private function getGuestQuote(): Quote
     {
         $quote = $this->getQuote('test_order_1');
-        $quote->setCustomerId(null)->setCustomerIsGuest(true)->save();
+        $quote->setCustomerId(null)->setCustomerIsGuest(true);
+        $this->objectManager->get(QuoteResource::class)->save($quote);
 
         return $quote;
     }
 
     private function getQuoteIdMask(int $quoteId): QuoteIdMask
     {
-        return $this->objectManager->get(QuoteIdMaskFactory::class)->create()->load($quoteId, 'quote_id');
+        $quoteIdMask = $this->objectManager->get(QuoteIdMaskFactory::class)->create();
+        $this->objectManager->get(QuoteIdMaskResource::class)->load($quoteIdMask, $quoteId, 'quote_id');
+
+        return $quoteIdMask;
     }
 }
