@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 10 December 2026
+### Changed
+- The README now explains how to use the module with Luma and Hyvä, and that the session sync works one way only
+
 ## [1.0.0] - 25 November 2026
 ### Added
 - Support for Magento framework 103 and PHP 8.5
