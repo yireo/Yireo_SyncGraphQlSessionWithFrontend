@@ -16,6 +16,7 @@
         "php": ">=8.2 <8.6"
     },
     "require-dev": {
+        "loki/magento2-functional-tests": "@dev",
         "magento/module-customer": "^103.0",
         "phpunit/phpunit": "^10.0 || ^11.0 || ^12.0",
         "yireo/magento2-integration-test-helper": "~0.0"
